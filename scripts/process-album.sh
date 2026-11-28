@@ -16,14 +16,26 @@ if [ ${#files[@]} -eq 0 ]; then
   exit 1
 fi
 
+TMPDIR=$(mktemp -d)
+trap "rm -rf $TMPDIR" EXIT
+
 for f in "${files[@]}"; do
   base=$(basename "$f")
   name="${base%.*}"
 
   echo "Processing $base..."
 
-  cwebp -q 82 -resize 600 0 -metadata none -quiet "$f" -o "$OUTPUT_DIR/${name}_thumb.webp"
-  cwebp -q 88 -resize 2000 0 -metadata none -quiet "$f" -o "$OUTPUT_DIR/${name}_full.webp"
+  # Auto-orient (bake EXIF rotation into pixels) before converting
+  tmp="$TMPDIR/$base"
+  python3 -c "
+from PIL import Image, ImageOps
+img = Image.open('$f')
+img = ImageOps.exif_transpose(img)
+img.save('$tmp', 'JPEG', quality=95)
+"
+
+  cwebp -q 82 -resize 600 0 -metadata none -quiet "$tmp" -o "$OUTPUT_DIR/${name}_thumb.webp"
+  cwebp -q 88 -resize 2000 0 -metadata none -quiet "$tmp" -o "$OUTPUT_DIR/${name}_full.webp"
 
   echo "  → ${name}_thumb.webp  ${name}_full.webp"
 done
